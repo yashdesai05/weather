@@ -126,3 +126,22 @@ export const scanGlobalWeather = async (targetType) => {
     return false;
   });
 };
+
+export const fetchReverseGeocoding = async (lat, lon) => {
+  try {
+    const response = await axios.get(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+    );
+    // BDC returns city, locality, principalSubdivision, countryName
+    const city =
+      response.data.city ||
+      response.data.locality ||
+      response.data.principalSubdivision ||
+      "Unknown";
+    const country = response.data.countryName || "";
+    return `${city}, ${country}`;
+  } catch (error) {
+    console.error("Reverse Geocoding error:", error);
+    return `Lat: ${lat.toFixed(2)}, Lon: ${lon.toFixed(2)}`;
+  }
+};

@@ -1,6 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
-import AsciiScene from './components/AsciiScene';
-import { fetchGeocoding, fetchWeather, getWeatherDescription, searchCities } from './utils/weather';
+import ThreeScene from './components/ThreeScene';
+import { fetchGeocoding, fetchWeather,  getWeatherDescription, 
+  searchCities,
+  scanGlobalWeather,
+  fetchReverseGeocoding
+} from './utils/weather';
 import './index.css';
 
 function App() {
@@ -15,22 +19,34 @@ function App() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchTimeout = useRef(null);
 
+  // Demo Mode State
+  const [demoOverride, setDemoOverride] = useState(null);
+  const [lightningTrigger, setLightningTrigger] = useState(0);
+  const [houseIndex, setHouseIndex] = useState(0);
+  const [coordinates, setCoordinates] = useState({ lat: 0, lon: 0 }); // New
+
   useEffect(() => {
     const init = async () => {
       try {
-        const res = await fetch('https://ipapi.co/json/');
+        const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
         if (!res.ok) throw new Error('Location lookup failed');
         const data = await res.json();
         
-        setLocationName(`${data.city}, ${data.country_name}`);
-        const wData = await fetchWeather(data.latitude, data.longitude);
+        const lat = parseFloat(data.latitude);
+        const lon = parseFloat(data.longitude);
+        
+        setLocationName(`${data.city}, ${data.country}`);
+        const wData = await fetchWeather(lat, lon);
+        setCoordinates({ lat, lon });
         setWeatherData(wData);
         setLoading(false);
       } catch (e) {
+        console.warn("Location lookup failed, using fallback:", e);
         // Fallback
         try {
             setLocationName('Sapporo, Japan');
             const wData = await fetchWeather(43.0618, 141.3545);
+            setCoordinates({ lat: 43.0618, lon: 141.3545 });
             setWeatherData(wData);
             setLoading(false);
         } catch (err) {
@@ -71,6 +87,7 @@ function App() {
       try {
           setLocationName(`${city.name}, ${city.country || ''}`);
           const wData = await fetchWeather(city.latitude, city.longitude);
+          setCoordinates({ lat: city.latitude, lon: city.longitude });
           setWeatherData(wData);
           setHouseIndex(prev => (prev + 1) % 5);
           setLoading(false);
@@ -86,10 +103,7 @@ function App() {
       if (suggestions.length > 0) selectCity(suggestions[0]);
   };
 
-  // Demo Mode State
-  const [demoOverride, setDemoOverride] = useState(null);
-  const [lightningTrigger, setLightningTrigger] = useState(0);
-  const [houseIndex, setHouseIndex] = useState(0);
+
 
   useEffect(() => {
       const handleKey = (e) => {
@@ -121,50 +135,63 @@ function App() {
       infoString = `Weather: ${condition} | Temp: ${temp}°C | Wind: ${wind} km/h | Location: ${locationName} ${demoTag}`;
   }
 
+  // Handle Earth Click
+  const handleLocationSelect = async (lat, lon) => {
+      setLoading(true);
+      try {
+          // Parallel fetch for speed
+          const [weatherData, locationName] = await Promise.all([
+              fetchWeather(lat, lon),
+              fetchReverseGeocoding(lat, lon)
+          ]);
+          
+          setCoordinates({ lat, lon });
+          setWeatherData(weatherData);
+          setLocationName(locationName);
+          setLoading(false);
+          setDemoOverride(null);
+      } catch (err) {
+          console.error(err);
+          setLoading(false);
+      }
+  };
+
   return (
     <div className="app-container">
       <div className="status-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <span>{loading && !demoOverride ? "Searching satellite..." : infoString}</span>
 
 
-        <div style={{position: 'relative'}}>
-            <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px' }}>
+        <div className="search-container">
+            <form onSubmit={handleSearch}>
                 <input 
                     type="text" 
                     value={searchInput} 
                     onChange={handleInputChange} 
                     placeholder="Search City..." 
-                    style={{ 
-                        padding: '4px 8px', 
-                        background: '#222', 
-                        color: '#fff', 
-                        border: '1px solid #444', 
-                        fontFamily: 'inherit',
-                        outline: 'none'
-                    }}
+                    className="search-input"
                 />
             </form>
             {/* Suggestions Dropdown */}
             {showSuggestions && suggestions.length > 0 && (
-                <div style={{
-                    position: 'absolute', top: '100%', left: 0, right: 0,
-                    background: '#111', border: '1px solid #444', zIndex: 50
-                }}>
+                <div className="suggestion-dropdown">
                     {suggestions.map((s) => (
-                        <div key={s.id} onClick={() => selectCity(s)}
-                             style={{padding: '5px', cursor: 'pointer', borderBottom: '1px solid #222', fontSize: '12px'}}>
-                            {s.name}, {s.country_code}
+                        <div key={s.id} onClick={() => selectCity(s)} className="suggestion-item">
+                            <span>{s.name}</span>
+                            <span className="suggestion-detail">{s.admin1 || ''} {s.country_code}</span>
                         </div>
                     ))}
                 </div>
             )}
         </div>
       </div>
-      <AsciiScene 
+      <ThreeScene 
         weatherCode={currentCode} 
         isDay={weatherData?.is_day ?? 1} 
-        lightningTrigger={lightningTrigger}
-        houseIndex={houseIndex}
+        lightningTrigger={lightningTrigger} 
+        coordinates={coordinates}
+        locationName={locationName}
+        onLocationSelect={handleLocationSelect}
       />
     </div>
   );

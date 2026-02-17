@@ -52,23 +52,64 @@ const HOUSE_VARIANTS = [
 ];
 
 const CLOUD_ART = [
-    "      .--.",
-    "   .-(    ).",
-    "  (___.__)__)"
+    "      .--.      ",
+    "   .-(    ).    ",
+    "  (___.__)__)   "
 ];
 
 const BIRD_ART = [
     "   (  )   ",
     "  (    )  ",
-    "   '..'   " // Simpler bird
+    "   '..'   "
 ];
-const TREE_ART = [
-    "       /\\       ",
-    "      /  \\      ",
-    "     /    \\     ",
-    "    /______\\    ",
-    "       ||       ",
-    "       ||       "
+
+const TREE_VARIANTS = [
+    // Pine Tree
+    [
+        "        /\\        ",
+        "       /  \\       ",
+        "      / '* \\      ",
+        "     /      \\     ",
+        "    /________\\    ",
+        "      /  .. \\     ",
+        "     /______ \\    ",
+        "        ||        ",
+        "        ||        "
+    ],
+    // Oak/Round Tree
+    [
+        "       .---.      ",
+        "     _(     )_    ",
+        "    (_   .   _)   ",
+        "      /  _  \\     ",
+        "     |__| |__|    "
+    ]
+];
+
+const SUN_ART = {
+    rays1: [
+        "      \\   |   /      ",
+        "       \\  |  /       ",
+        "   -- (  ^_^  ) --   ",
+        "       /  |  \\       ",
+        "      /   |   \\      "
+    ],
+    rays2: [
+        "   \\    |    /   ",
+        "    \\   |   /    ",
+        " --  (  -.-  )  -- ",
+        "    /   |   \\    ",
+        "   /    |    \\   "
+    ]
+};
+
+const MOON_ART = [
+    "      _.._       ",
+    "    .' .-'`      ",
+    "   /  (   .      ",
+    "   |  | .  *     ",
+    "   \\  \\    .     ",
+    "    '._`-.       "
 ];
 
 
@@ -82,7 +123,8 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
         clouds: [],
         birds: [],
         activeLightning: null,
-        type: 'clear'
+        type: 'clear',
+        time: 0
     });
 
     // Manual Lightning Trigger
@@ -107,10 +149,6 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
         const ctx = canvas.getContext('2d');
         let animationId;
         
-        // Reset/Init Clouds if needed (or keep persistent?)
-        // Let's reset clouds only when weather changes significantly
-        // For simplicity, we re-eval 'type' here but we can clear particles if we want.
-        
         let type = 'clear';
         if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(weatherCode)) type = 'rain';
         if ([71, 73, 75, 77, 85, 86].includes(weatherCode)) type = 'snow';
@@ -121,8 +159,6 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
 
         // Init clouds if empty
         if (sceneState.current.clouds.length === 0) {
-            // "clouth bohot jayada hi aa rha hai" -> Reduce count significantly
-            // Clear: 1, Fog: 4, Storm: 6 (was 2, 8, 12)
             const cloudCount = (type === 'clear' ? 1 : (type === 'fog' ? 4 : 6));
             for(let i=0; i<cloudCount; i++) {
                 sceneState.current.clouds.push({
@@ -133,7 +169,7 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
             }
         }
 
-        // Init Birds (Only clear/cloudy, not storms)
+        // Init Birds
         if (sceneState.current.birds.length === 0 && (type === 'clear' || type === 'fog')) {
              for(let i=0; i<3; i++) {
                  sceneState.current.birds.push({
@@ -144,7 +180,6 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
              }
         }
         
-        // ... (resize listener) ...
         const resize = () => {
              canvas.width = window.innerWidth;
              canvas.height = window.innerHeight;
@@ -152,9 +187,6 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
         window.addEventListener('resize', resize);
         resize();
 
-        // Helper functions (createParticle, Draw funcs) need to use 'type' from scope or ref
-        // We use 'type' variable here which is closure-scoped to this useEffect run.
-        
         const createParticle = () => {
             const x = Math.random() * canvas.width;
             const y = -20;
@@ -178,108 +210,95 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
             return null;
         };
 
-        // Re-declare draw functions here or pull from outer scope? 
-        // Keeping them here for access to 'isDay'
         const drawObjects = (ctx, w, h) => {
-             ctx.font = '16px "Fira Code", monospace';
              const charW = ctx.measureText(" ").width;
 
-             // Removed Background Trees (User request: "houses ke piche tree nikal do")
-             
-             // Far small houses (Background Village)
-             ctx.font = '12px "Fira Code", monospace';
-             ctx.fillStyle = '#555';
-             // More distant houses scattered
-             const farHouses = [100, 250, w-100, w-250, w/2 - 300, w/2 + 300];
-             farHouses.forEach(fx => {
-                 ctx.fillText("/\\", fx, h - 220);
-                 ctx.fillText("||", fx, h - 210);
-             });
-            
-             ctx.font = '16px "Fira Code", monospace';
+             const drawHouse = (x, y, scale = 1, variantIndex = 0, color = '#888') => {
+                ctx.font = `${16 * scale}px "Fira Code", monospace`;
+                ctx.fillStyle = color;
+                const art = HOUSE_VARIANTS[variantIndex % HOUSE_VARIANTS.length];
+                const lineHeight = 18 * scale;
+                art.forEach((line, i) => {
+                    ctx.fillText(line, x, y + (i * lineHeight));
+                });
+             };
 
-             // Main Village Layer
-             const variant = HOUSE_VARIANTS[houseIndex % HOUSE_VARIANTS.length];
-             const houseW = variant[variant.length-1].length * charW;
-             const spacing = houseW + 100; // Reduced spacing slightly to fit 5 houses
-             const groundY = h - 60; // Lifted for river
+             const drawTree = (x, y, scale = 1, variantIndex = 0) => {
+                 ctx.font = `${16 * scale}px "Fira Code", monospace`;
+                 ctx.fillStyle = '#2e8b57';
+                 const art = TREE_VARIANTS[variantIndex % TREE_VARIANTS.length];
+                 const lineHeight = 18 * scale;
+                 art.forEach((line, i) => {
+                     ctx.fillText(line, x, y + (i * lineHeight));
+                 });
+             };
 
-             // Draw River
+             // === BACKGROUND (FAR) ===
+             // Small houses & trees high up
+             drawHouse(w * 0.15, h - 350, 0.5, 0, '#666');
+             drawHouse(w * 0.85, h - 340, 0.5, 2, '#666');
+             drawTree(w * 0.1, h - 330, 0.6, 0);
+             drawTree(w * 0.9, h - 320, 0.6, 1);
+             drawTree(w * 0.5, h - 320, 0.5, 0);
+
+             // === MIDGROUND (MEDIUM) ===
+             drawHouse(w * 0.3, h - 280, 0.75, 1, '#777');
+             drawHouse(w * 0.7, h - 275, 0.75, 0, '#777');
+
+             // === FOREGROUND (NEAR) ===
+             // Ground
+             const groundY = h - 60;
+             ctx.fillStyle = '#1a1a1a'; // Darker ground for contrast
+             ctx.fillRect(0, groundY, w, 60);
+
+             // River
              ctx.fillStyle = '#44f';
+             ctx.font = '16px monospace';
              ctx.fillText("~~~~~~ RIVER ~~~~~~", w/2 - 100, h - 20);
-             ctx.fillText(" ~ ~ ~ ~ ~ ~ ~ ~ ~ ", w/2 - 120, h - 10);
-             // Full width river lines
-             ctx.fillStyle = '#113';
-             ctx.fillRect(0, h-40, w, 40); // River base
-             ctx.fillStyle = '#33f';
-             for (let i=-50; i<w; i+=40) ctx.fillText("~", i, h-25);
-             for (let i=-30; i<w; i+=40) ctx.fillText("~", i, h-10);
-
-             // Draw Ground
-             ctx.fillStyle = '#2b2b2b';
-             ctx.fillRect(0, groundY, w, 20);
-
-             // Draw Houses on Ground (5 Houses now)
-             ctx.fillStyle = '#888';
-             const positions = [
-                 (w / 2) - (houseW / 2),                   // Center
-                 (w / 2) - (houseW / 2) - spacing,         // Left 1
-                 (w / 2) - (houseW / 2) + spacing,         // Right 1
-                 (w / 2) - (houseW / 2) - (spacing * 2),   // Left 2
-                 (w / 2) - (houseW / 2) + (spacing * 2)    // Right 2
-             ];
-
-             positions.forEach((startX, posIndex) => {
-                 const currentVariant = HOUSE_VARIANTS[(houseIndex + posIndex) % HOUSE_VARIANTS.length];
-                 const currentHouseW = currentVariant[currentVariant.length-1].length * charW;
-                 const centeredX = startX + (houseW - currentHouseW)/2; 
-                 const startY = groundY - (currentVariant.length * 20);
-                 currentVariant.forEach((line, i) => ctx.fillText(line, centeredX, startY + (i * 20)));
-             });
              
-             // Foreground Trees (Jungle feel) - Moved further to sides to not block
-             ctx.fillStyle = '#2e8b57'; // SeaGreen
-             // Left Cluster
-             TREE_ART.forEach((line, i) => ctx.fillText(line, 10, h - 60 + (i*20))); 
-             // Right Cluster
-             TREE_ART.forEach((line, i) => ctx.fillText(line, w - 60, h - 60 + (i*20))); 
+             // Big Houses
+             // We adjust Y based on scale so feet sit on ground. 
+             // Just approximate: scale 1.2 => ~250px height
+             drawHouse(w * 0.2, h - 250, 1.2, houseIndex, '#999');
+             drawHouse(w * 0.6, h - 260, 1.3, houseIndex + 1, '#aaa');
+
+             // Big Trees (Very close)
+             drawTree(20, h - 220, 1.4, 0);
+             drawTree(w - 150, h - 230, 1.5, 1);
         };
 
         const drawSky = (ctx, w, h) => {
-             if (type === 'rain' || type === 'thunder') return; // Hidden sun/moon
+             if (type === 'rain' || type === 'thunder') return; 
 
+             const t = sceneState.current.time || 0;
              const x = w - 200;
-             const y = 80;
+             const yOffset = Math.sin(t * 0.05) * 10;
+             const sunRotate = Math.floor(t * 0.1) % 2 === 0;
+
+             const y = 100 + yOffset;
+             
              ctx.font = '20px monospace';
              if (isDay) {
-                 ctx.fillStyle = '#ffaa00'; // Warmer Sun
-                 // "Sun bhi toh eyes jese dekha rha hai" -> Radiant Sun
-                 ctx.fillText("      \\   |   /      ", x, y);
-                 ctx.fillText("       . - .       ", x, y+15);
-                 ctx.fillText("   -- (     ) --   ", x, y+30);
-                 ctx.fillText("       ' - '       ", x, y+45);
-                 ctx.fillText("      /   |   \\      ", x, y+60);
+                 ctx.fillStyle = '#ffaa00'; 
+                 const art = sunRotate ? SUN_ART.rays1 : SUN_ART.rays2;
+                 art.forEach((line, i) => ctx.fillText(line, x - 50, y + (i*15)));
              } else {
                  ctx.fillStyle = '#ececf4';
-                 // Moon
-                 ctx.fillText("       _.._        ", x, y); 
-                 ctx.fillText("     .' .-'`       ", x, y+15);
-                 ctx.fillText("    /  /           ", x, y+30);
-                 ctx.fillText("    |  |           ", x, y+45);
-                 ctx.fillText("    '  '.          ", x, y+60);
-                 ctx.fillText("     '._'`         ", x, y+75);
+                 MOON_ART.forEach((line, i) => ctx.fillText(line, x, y + (i*15)));
              }
         };
 
         const loop = () => {
-            // Refs
             const st = sceneState.current;
+            st.time = (st.time || 0) + 0.05;
+
             ctx.fillStyle = '#0b0c10'; 
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             drawSky(ctx, canvas.width, canvas.height);
             
             ctx.fillStyle = (type === 'rain' || type === 'thunder') ? '#445' : '#778';
+            ctx.font = '16px monospace';
             st.clouds.forEach(c => {
                  c.x += c.speed;
                  if (c.x > canvas.width) c.x = -150;
@@ -293,7 +312,7 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
                 st.birds.forEach(b => {
                     b.x += b.speed;
                     if (b.x > canvas.width) b.x = -50;
-                    b.y += Math.sin(b.x * 0.05) * 0.5; // Bobbing
+                    b.y += Math.sin(b.x * 0.05) * 0.5; 
                     ctx.fillText("v", b.x, b.y);
                     ctx.fillText("v", b.x+5, b.y-2);
                 });
@@ -334,20 +353,15 @@ const AsciiScene = ({ weatherCode, isDay, lightningTrigger, houseIndex = 0 }) =>
                  st.activeLightning.path.forEach(p => ctx.lineTo(p.x, p.y));
                  ctx.stroke();
                  ctx.shadowBlur = 0;
-                 ctx.fillStyle = `rgba(255, 255, 255, ${st.activeLightning.life * 0.05})`; // Flash
+                 ctx.fillStyle = `rgba(255, 255, 255, ${st.activeLightning.life * 0.05})`; 
                  ctx.fillRect(0, 0, canvas.width, canvas.height);
                  st.activeLightning.life--;
                  if (st.activeLightning.life <= 0) st.activeLightning = null;
             } else {
-                 // Random spawn
                  let chance = 0;
                  if (type === 'thunder') chance = 0.01;
                  if (type === 'rain') chance = 0.001;
                  if (Math.random() < chance) {
-                     // Auto spawn logic repeated? 
-                     // Or just trigger via ref?
-                     // Let's duplicate generation logic for simplicity or extract it?
-                     // Just duplicate briefly
                      const startX = Math.random() * canvas.width;
                      const path = [{x: startX, y: 0}];
                      let cx = startX, cy = 0;
